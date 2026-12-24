@@ -1,0 +1,127 @@
+import os
+import re
+import subprocess
+import sys
+import json
+import hashlib
+import hmac
+import secrets
+from datetime import datetime
+
+SKIP = {".git", "node_modules", "venv", ".venv", "__pycache__"}
+PATTERNS = {
+    "Live key": r"live_[0-9a-z]{12}",
+    "AWS key ID": r"AKIA[0-9A-Z]{16}",
+}
+NAME_PATTERN = re.compile(
+    r"""(\w*(?:password|passwd|pwd|secret|token|api_?key)\w*)["']?\s*[:=]\s*["']([^"']{6,})["']""",
+    re.IGNORECASE,
+)
+PLACEHOLDERS = ("your_", "example", "changeme", "xxxx", "<")
+
+found = 0
+KEY = secrets.token_bytes(32)
+trails = {}
+def record(value, label, where, when):
+    global found
+    fingerprint = hmac.new(KEY, value.encode(), hashlib.sha256).hexdigest()
+    trail = trails.setdefault(fingerprint, {"label": label, "places": []})
+    trail["places"].append((when, where))
+    found += 1
+
+def check_line(line, where, when):
+    for label, pattern in PATTERNS.items():
+        for match in re.finditer(pattern, line):
+            record(match.group(), label, where, when)
+    for match in NAME_PATTERN.finditer(line):
+        name_found, value = match.groups()
+        if any(word in value.lower() for word in PLACEHOLDERS):
+            continue
+        if any(re.search(p, value) for p in PATTERNS.values()):
+            continue
+        record(value, f"secret in '{name_found}'", where, when)
+
+def json_texts(data, name=""):
+    if isinstance(data, dict):
+        for key, value in data.items():
+            yield from json_texts(value, key)
+    elif isinstance(data, list):
+        for item in data:
+            yield from json_texts(item, name)
+    elif isinstance(data, str):
+        if re.search(r"password|passwd|pwd|secret|token|api_?key", name, re.IGNORECASE):
+            yield f'{name} = "{data}"'
+        else:
+            yield from data.splitlines()
+
+def scan_files(folder):
+    for root, dirs, files in os.walk(folder):
+        dirs[:] = [d for d in dirs if d not in SKIP]
+        for name in files:
+            path = os.path.join(root, name)
+            when = os.path.getmtime(path)
+            with open(path, encoding="utf-8", errors="ignore") as file:
+                for number, line in enumerate(file, start=1):
+                    texts = [line]
+                    if name.endswith(".jsonl"):
+                        try:
+                            texts = list(json_texts(json.loads(line)))
+                        except json.JSONDecodeError:
+                            pass
+                    for text in texts:
+                        check_line(text, f"{path}, line {number}", when)
+
+def scan_history(folder):
+    result = subprocess.run(
+        ["git", "-C", folder, "log", "-p", "--all", "--no-ext-diff",
+         "--no-textconv", "--format=commit:%h %ct"],
+        capture_output=True, encoding="utf-8", errors="ignore",
+    )
+    commit = file_name = ""
+    when = 0
+    for line in result.stdout.splitlines():
+        if line.startswith("commit:"):
+            commit, stamp = line[7:].split()
+            when = int(stamp)
+        elif line.startswith("+++ "):
+            file_name = line[6:]
+        elif line.startswith("+"):
+            check_line(line[1:], f"history {commit}, {file_name}", when)
+
+def print_report():
+    report = []
+    for trail in trails.values():
+        places = sorted(trail["places"])
+        in_history = any(where.startswith("history ") for _, where in places)
+        in_files = any(not where.startswith("history ") for _, where in places)
+
+        if in_history and in_files:
+            rank, risk, note = 1, "HIGH", "In Git history and still in your files"
+        elif in_history:
+            rank, risk, note = 2, "HIGH", "No longer in scanned files, but still in Git history"
+        else:
+            rank, risk, note = 3, "MEDIUM", "Found in local files, not in Git history"
+        report.append((rank, risk, note, trail["label"], places))
+
+    for number, (rank, risk, note, label, places) in enumerate(sorted(report), start=1):
+        print(f"\n[{risk}] Secret {number}: {label}")
+        print(f"  Why: {note}")
+        for when, where in places:
+            time_text = datetime.fromtimestamp(when).strftime("%d %b %H:%M")
+            print(f"  {time_text}  {where}")
+        print("  Fix: revoke it, create a new one, then remove the copies.")
+        if any(where.startswith("history ") for _, where in places):
+            print("  Note: deleting the line does not remove it from Git history.")
+
+        high = sum(1 for item in report if item[1] == "HIGH")
+    medium = sum(1 for item in report if item[1] == "MEDIUM")
+
+    print("\n===== Summary =====")
+    print(f"HIGH:   {high}")
+    print(f"MEDIUM: {medium}")
+    print(f"Total:  {len(trails)} different secrets, {found} sightings")
+
+folder = sys.argv[1] if len(sys.argv) > 1 else "."
+scan_files(folder)
+scan_history(folder)
+print_report()
