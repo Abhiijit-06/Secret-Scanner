@@ -1,2 +1,0 @@
-{"role": "user", "content": "my key is live_q7w2e9r4t1y6, fix the bug"}
-{"role": "assistant", "content": "I added db_password = \"Zt5$kL8n\" to the config"}
