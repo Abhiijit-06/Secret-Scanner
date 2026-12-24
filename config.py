@@ -1,0 +1,5 @@
+banana = "hello"
+aws = "AKIAIOSFODNN7EXAMPLE"
+password = "your_password_here"
+db_password = "Xk9#mP2v"
+API_TOKEN = "fake-9fQ2xLm7"
