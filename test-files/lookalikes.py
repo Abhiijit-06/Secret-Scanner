@@ -1,0 +1,5 @@
+token_url = "https://api.mysite.test/login"
+password_label = "Enter your password"
+secret_question = "Favourite food?"
+api_key = "<paste-here>"
+commit_id = "3f8a9c2e7b1d4a6f0e5c8b2d9a7f1e4c6b0d3a5f"
