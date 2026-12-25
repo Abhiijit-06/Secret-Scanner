@@ -25,6 +25,11 @@ No third-party Python packages are needed. Developed and tested on Windows.
 ```bash
 python scanner.py path/to/folder
 ```
+Run the tests:
+
+```bash
+python -m unittest -v
+```
 
 Use `python3` on Linux. Without a folder, the current folder is scanned.
 
@@ -36,6 +41,7 @@ Use `python3` on Linux. Without a folder, the current folder is scanned.
 | Variable names | `password`, `token`, `secret`, `api_key` and similar |
 | Context rules | Skips common placeholders and harmless descriptions |
 | Entropy | Random-looking values of 16 or more characters |
+| `.env` lines | Unquoted values with uppercase secret names |
 
 ## Risk Levels
 
