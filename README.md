@@ -90,4 +90,4 @@ python scanner.py compare-test
 - Git pre-commit hook to block leaks
 - Jupyter notebook and agent config support
 - Larger benchmark against Gitleaks and TruffleHog
-- JSON export for an ELK dashboard
+
