@@ -6,17 +6,22 @@ import json
 import hashlib
 import hmac
 import secrets
+import math
+from collections import Counter
 from datetime import datetime
 
 SKIP = {".git", "node_modules", "venv", ".venv", "__pycache__"}
 PATTERNS = {
     "Live key": r"live_[0-9a-z]{12}",
+    "Test key": r"test_[0-9]{8}",
     "AWS key ID": r"AKIA[0-9A-Z]{16}",
+    "GitHub token": r"ghp_[A-Za-z0-9]{36}",
 }
 NAME_PATTERN = re.compile(
     r"""(\w*(?:password|passwd|pwd|secret|token|api_?key)\w*)["']?\s*[:=]\s*["']([^"']{6,})["']""",
     re.IGNORECASE,
 )
+ANY_ASSIGNMENT = re.compile(r"""(\w+)["']?\s*[:=]\s*["']([^"'\s]{16,})["']""")
 PLACEHOLDERS = ("your_", "example", "changeme", "xxxx", "<")
 
 found = 0
@@ -29,6 +34,17 @@ def record(value, label, where, when):
     trail["places"].append((when, where))
     found += 1
 
+def is_harmless(name, value):
+    looks_like_text = " " in value
+    looks_like_address = (value.startswith("http")
+                          and "@" not in value and "?" not in value)
+    harmless_name = name.lower().endswith(("_label", "_question", "_url"))
+    return harmless_name and (looks_like_text or looks_like_address)
+
+def entropy(text):
+    total = len(text)
+    return -sum((n / total) * math.log2(n / total) for n in Counter(text).values())
+
 def check_line(line, where, when):
     for label, pattern in PATTERNS.items():
         for match in re.finditer(pattern, line):
@@ -37,10 +53,22 @@ def check_line(line, where, when):
         name_found, value = match.groups()
         if any(word in value.lower() for word in PLACEHOLDERS):
             continue
+        if is_harmless(name_found, value):
+            continue
         if any(re.search(p, value) for p in PATTERNS.values()):
             continue
         record(value, f"secret in '{name_found}'", where, when)
 
+    for match in ANY_ASSIGNMENT.finditer(line):
+        name_found, value = match.groups()
+        if re.search(r"password|passwd|pwd|secret|token|api_?key|commit|sha|hash", name_found, re.IGNORECASE):
+            continue
+        if "://" in value or any(word in value.lower() for word in PLACEHOLDERS):
+            continue
+        if any(re.search(p, value) for p in PATTERNS.values()):
+            continue
+        if entropy(value) >= 3.5:
+            record(value, f"random-looking value in '{name_found}'", where, when)
 def json_texts(data, name=""):
     if isinstance(data, dict):
         for key, value in data.items():
@@ -53,7 +81,6 @@ def json_texts(data, name=""):
             yield f'{name} = "{data}"'
         else:
             yield from data.splitlines()
-
 def scan_files(folder):
     for root, dirs, files in os.walk(folder):
         dirs[:] = [d for d in dirs if d not in SKIP]
@@ -77,6 +104,9 @@ def scan_history(folder):
          "--no-textconv", "--format=commit:%h %ct"],
         capture_output=True, encoding="utf-8", errors="ignore",
     )
+    if result.returncode != 0:
+        print("WARNING: Git history was not scanned:", result.stderr.strip())
+        return
     commit = file_name = ""
     when = 0
     for line in result.stdout.splitlines():
@@ -87,7 +117,6 @@ def scan_history(folder):
             file_name = line[6:]
         elif line.startswith("+"):
             check_line(line[1:], f"history {commit}, {file_name}", when)
-
 def print_report():
     report = []
     for trail in trails.values():
@@ -113,14 +142,13 @@ def print_report():
         if any(where.startswith("history ") for _, where in places):
             print("  Note: deleting the line does not remove it from Git history.")
 
-        high = sum(1 for item in report if item[1] == "HIGH")
+    high = sum(1 for item in report if item[1] == "HIGH")
     medium = sum(1 for item in report if item[1] == "MEDIUM")
 
     print("\n===== Summary =====")
     print(f"HIGH:   {high}")
     print(f"MEDIUM: {medium}")
     print(f"Total:  {len(trails)} different secrets, {found} sightings")
-
 folder = sys.argv[1] if len(sys.argv) > 1 else "."
 scan_files(folder)
 scan_history(folder)
