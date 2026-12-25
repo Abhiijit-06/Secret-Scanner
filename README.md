@@ -1,4 +1,4 @@
-Secret Scanner
+# Secret Scanner
 
 A Python tool that finds secrets left in files, Git history and AI chat records, then groups copies of the same secret into a leak trail.
 
