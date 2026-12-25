@@ -20,7 +20,8 @@ Git, for history scanning
 No third-party Python packages are needed. Developed and tested on Windows.
 
 Usage:
-bash
+bash:
+
 git clone <your-repository-url>
 cd <repository-folder>
 python scanner.py path/to/folder
@@ -64,7 +65,8 @@ These tests are very small and were used to tune the rules. They do not measure 
 Generate a test token
 make_fake.py writes a random, fake GitHub-style token to compare-test/app.py.
 
-bash
+bash:
+
 python make_fake.py
 git init compare-test
 python scanner.py compare-test
