@@ -6,14 +6,13 @@ import json
 import hashlib
 import hmac
 import secrets
+from datetime import datetime
 import math
 from collections import Counter
-from datetime import datetime
 
 SKIP = {".git", "node_modules", "venv", ".venv", "__pycache__"}
 PATTERNS = {
     "Live key": r"live_[0-9a-z]{12}",
-    "Test key": r"test_[0-9]{8}",
     "AWS key ID": r"AKIA[0-9A-Z]{16}",
     "GitHub token": r"ghp_[A-Za-z0-9]{36}",
 }
@@ -21,12 +20,12 @@ NAME_PATTERN = re.compile(
     r"""(\w*(?:password|passwd|pwd|secret|token|api_?key)\w*)["']?\s*[:=]\s*["']([^"']{6,})["']""",
     re.IGNORECASE,
 )
-ANY_ASSIGNMENT = re.compile(r"""(\w+)["']?\s*[:=]\s*["']([^"'\s]{16,})["']""")
 PLACEHOLDERS = ("your_", "example", "changeme", "xxxx", "<")
 
 found = 0
 KEY = secrets.token_bytes(32)
 trails = {}
+
 def record(value, label, where, when):
     global found
     fingerprint = hmac.new(KEY, value.encode(), hashlib.sha256).hexdigest()
@@ -40,6 +39,11 @@ def is_harmless(name, value):
                           and "@" not in value and "?" not in value)
     harmless_name = name.lower().endswith(("_label", "_question", "_url"))
     return harmless_name and (looks_like_text or looks_like_address)
+
+ANY_ASSIGNMENT = re.compile(r"""(\w+)["']?\s*[:=]\s*["']([^"'\s]{16,})["']""")
+ENV_PATTERN = re.compile(
+    r"""^\s*(?:export\s+)?([A-Z0-9_]*(?:PASSWORD|PASSWD|PWD|SECRET|TOKEN|API_?KEY)[A-Z0-9_]*)=([^\s"'#$]{6,})\s*(?:#.*)?$"""
+)
 
 def entropy(text):
     total = len(text)
@@ -58,17 +62,25 @@ def check_line(line, where, when):
         if any(re.search(p, value) for p in PATTERNS.values()):
             continue
         record(value, f"secret in '{name_found}'", where, when)
-
     for match in ANY_ASSIGNMENT.finditer(line):
         name_found, value = match.groups()
         if re.search(r"password|passwd|pwd|secret|token|api_?key|commit|sha|hash", name_found, re.IGNORECASE):
-            continue
+            continue  # handled by the name check, or probably an ID
         if "://" in value or any(word in value.lower() for word in PLACEHOLDERS):
             continue
         if any(re.search(p, value) for p in PATTERNS.values()):
             continue
         if entropy(value) >= 3.5:
             record(value, f"random-looking value in '{name_found}'", where, when)
+            # Check 4: unquoted values in .env-style lines
+    match = ENV_PATTERN.search(line)
+    if match:
+        name_found, value = match.groups()
+        placeholder = any(word in value.lower() for word in PLACEHOLDERS)
+        known = any(re.search(p, value) for p in PATTERNS.values())
+        if not placeholder and not known and not is_harmless(name_found, value):
+            record(value, f"secret in '{name_found}'", where, when)
+
 def json_texts(data, name=""):
     if isinstance(data, dict):
         for key, value in data.items():
@@ -81,6 +93,7 @@ def json_texts(data, name=""):
             yield f'{name} = "{data}"'
         else:
             yield from data.splitlines()
+
 def scan_files(folder):
     for root, dirs, files in os.walk(folder):
         dirs[:] = [d for d in dirs if d not in SKIP]
@@ -117,6 +130,7 @@ def scan_history(folder):
             file_name = line[6:]
         elif line.startswith("+"):
             check_line(line[1:], f"history {commit}, {file_name}", when)
+
 def print_report():
     report = []
     for trail in trails.values():
@@ -149,7 +163,9 @@ def print_report():
     print(f"HIGH:   {high}")
     print(f"MEDIUM: {medium}")
     print(f"Total:  {len(trails)} different secrets, {found} sightings")
-folder = sys.argv[1] if len(sys.argv) > 1 else "."
-scan_files(folder)
-scan_history(folder)
-print_report()
+
+if __name__ == "__main__":
+    folder = sys.argv[1] if len(sys.argv) > 1 else "."
+    scan_files(folder)
+    scan_history(folder)
+    print_report()
