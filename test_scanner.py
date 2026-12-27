@@ -1,4 +1,9 @@
+import os
+import subprocess
+import sys
+import tempfile
 import unittest
+
 import scanner
 
 def count_findings(line):
@@ -7,9 +12,19 @@ def count_findings(line):
     scanner.check_line(line, "test", 0)
     return scanner.found
 
+def run_staged(content):
+    scanner_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scanner.py")
+    with tempfile.TemporaryDirectory() as repo:
+        subprocess.run(["git", "init", "-q", repo], check=True)
+        with open(os.path.join(repo, ".env"), "w") as file:
+            file.write(content)
+        subprocess.run(["git", "-C", repo, "add", "-f", ".env"], check=True)
+        result = subprocess.run(
+            [sys.executable, scanner_path, repo, "--staged"], capture_output=True
+        )
+        return result.returncode
+
 class TestDetection(unittest.TestCase):
-    def test_unquoted_env_secret_is_found(self):
-        self.assertEqual(count_findings("API_KEY=fakeA8f3k2M9q1"), 1)
     def test_lookalikes_are_ignored(self):
         lines = [
             'token_url = "https://api.mysite.test/login"',
@@ -31,6 +46,16 @@ class TestDetection(unittest.TestCase):
         for line in lines:
             with self.subTest(line=line):
                 self.assertEqual(count_findings(line), 1)
+
+    def test_unquoted_env_secret_is_found(self):
+        self.assertEqual(count_findings("API_KEY=fakeA8f3k2M9q1"), 1)
+
+class TestStaged(unittest.TestCase):
+    def test_secret_blocks_commit(self):
+        self.assertEqual(run_staged("API_KEY=fakeA8f3k2M9q1\n"), 1)
+
+    def test_clean_file_is_allowed(self):
+        self.assertEqual(run_staged("APP_NAME=demo\n"), 0)
 
 if __name__ == "__main__":
     unittest.main()
