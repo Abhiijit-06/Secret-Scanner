@@ -82,6 +82,24 @@ python make_fake.py
 git init compare-test
 python scanner.py compare-test
 ```
+## Pre-commit Hook
+
+Blocks a commit when staged changes contain a detected secret.
+
+Create `.git/hooks/pre-commit` in your project:
+
+```sh
+#!/bin/sh
+python "/path/to/scanner.py" . --staged
+```
+
+On Linux, also run `chmod +x .git/hooks/pre-commit`.
+
+## Tests
+
+```bash
+python -m unittest -v
+```
 
 ## Limitations
 
@@ -93,7 +111,6 @@ python scanner.py compare-test
 
 ## Planned Improvements
 
-- Git pre-commit hook to block leaks
 - Jupyter notebook and agent config support
 - Larger benchmark against Gitleaks and TruffleHog
 
