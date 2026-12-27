@@ -130,6 +130,21 @@ def scan_history(folder):
             file_name = line[6:]
         elif line.startswith("+"):
             check_line(line[1:], f"history {commit}, {file_name}", when)
+def scan_staged(folder):
+    result = subprocess.run(
+        ["git", "-C", folder, "diff", "--cached", "-U0",
+         "--no-ext-diff", "--no-textconv"],
+        capture_output=True, encoding="utf-8", errors="ignore",
+    )
+    if result.returncode != 0:
+        print("ERROR: could not read staged changes:", result.stderr.strip())
+        sys.exit(2)
+    file_name = ""
+    for line in result.stdout.splitlines():
+        if line.startswith("+++ "):
+            file_name = line[6:]
+        elif line.startswith("+"):
+            check_line(line[1:], f"staged, {file_name}", datetime.now().timestamp())
 
 def print_report():
     report = []
@@ -165,7 +180,17 @@ def print_report():
     print(f"Total:  {len(trails)} different secrets, {found} sightings")
 
 if __name__ == "__main__":
-    folder = sys.argv[1] if len(sys.argv) > 1 else "."
-    scan_files(folder)
-    scan_history(folder)
-    print_report()
+    args = [a for a in sys.argv[1:] if a != "--staged"]
+    folder = args[0] if args else "."
+
+    if "--staged" in sys.argv:
+        scan_staged(folder)
+        if found:
+            print_report()
+            print("\nCommit blocked: remove the secrets above and try again.")
+            sys.exit(1)  # non-zero tells Git to stop
+        print("No secrets found in staged changes.")
+    else:
+        scan_files(folder)
+        scan_history(folder)
+        print_report()
