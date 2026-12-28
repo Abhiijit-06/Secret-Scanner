@@ -105,7 +105,7 @@ python -m unittest -v
 
 ## Limitations
 
-- Recognises only a few key formats
+- Recognises only a few major key formats
 - Can miss secrets and raise false alarms
 - Does not check repositories nested inside the scanned folder
 - Does not decode JSONL content inside Git history
