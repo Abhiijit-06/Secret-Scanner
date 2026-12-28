@@ -47,10 +47,12 @@ Use `python3` on Linux. Without a folder, the current folder is scanned.
 
 | Level | Meaning |
 |---|---|
-| HIGH | Found in Git history |
-| MEDIUM | Found in files, but not in the scanned history |
+| CRITICAL | In a commit known to be on a remote |
+| HIGH | In Git history, not seen on a remote |
+| MEDIUM | In a file or staged change Git could commit |
+| LOW | In an ignored file or outside a repository |
 
-These are simple project rules, not an industry standard.
+"Pushed" is based on what local Git knows about the remote, so it may be out of date.
 
 ## Example Output
 
@@ -107,7 +109,7 @@ python -m unittest -v
 - Can miss secrets and raise false alarms
 - Does not check repositories nested inside the scanned folder
 - Does not decode JSONL content inside Git history
-- Does not skip large or binary files
+- Skips files over 1 MB and apparent binary files during file scanning, so secrets inside them are missed
 
 ## Planned Improvements
 
