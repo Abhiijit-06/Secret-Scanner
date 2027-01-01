@@ -1,4 +1,5 @@
 # Secret Scanner
+![Tests](https://github.com/Abhiijit-06/Secret-Scanner/actions/workflows/tests.yml/badge.svg)
 
 A Python tool that finds secrets left in files, Git history and AI chat records, groups copies of the same secret into a **leak trail**, and ranks how far each one has travelled.
 
@@ -98,8 +99,9 @@ These tests are very small and were used to tune the rules. They do not measure 
 - Staged changes are checked as raw lines, so some secrets in chat files, notebooks and JSON configs may be missed
 - File scanning skips files over 1 MB and apparent binary files
 - The pre-commit hook can be skipped with `git commit --no-verify`
+- Runs tests automatically on Linux and Windows with GitHub Actions
 
 ## Planned Improvements
 
 - Fix verification
-- GitHub Actions checks
+
