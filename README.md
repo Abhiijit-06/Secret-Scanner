@@ -14,6 +14,8 @@ A Python tool that finds secrets left in files, Git history and AI chat records,
 - Ranks exposure from LOW to CRITICAL and suggests a fix
 - Blocks commits with a pre-commit hook
 - Never prints secret values in its report
+- Runs tests automatically on Linux and Windows with GitHub Actions
+- Verifies fixes by showing which secrets are gone, still present or new
 
 ## Requirements
 
@@ -26,7 +28,16 @@ A Python tool that finds secrets left in files, Git history and AI chat records,
 python scanner.py path/to/folder
 ```
 
+Save a scan, fix your leaks, then check again:
+
+```bash
+python scanner.py path/to/folder --save
+python scanner.py path/to/folder --verify
+```
+
 Use `python3` on Linux. Without a folder, the current folder is scanned.
+
+Fingerprints and the key used to make them are stored in `~/.secret-scanner`, not in your project.
 
 ## Detection Methods
 
@@ -78,7 +89,7 @@ On Linux, also run `chmod +x .git/hooks/pre-commit`.
 python -m unittest -v
 ```
 
-11 tests cover detection, AI files, Git history, message sources and commit blocking.
+12 tests cover detection, AI files, Git history, message sources and commit blocking.
 
 ## Early Test Results
 
@@ -88,7 +99,7 @@ python -m unittest -v
 | Hard-to-spot fake secrets found | 3 of 3 |
 | Generated GitHub-style token | Found by this tool and Gitleaks |
 
-These tests are very small and were used to tune the rules. They do not measure real-world accuracy.
+These tests are very small and were used to tune the rules.
 
 ## Limitations
 
@@ -99,9 +110,5 @@ These tests are very small and were used to tune the rules. They do not measure 
 - Staged changes are checked as raw lines, so some secrets in chat files, notebooks and JSON configs may be missed
 - File scanning skips files over 1 MB and apparent binary files
 - The pre-commit hook can be skipped with `git commit --no-verify`
-- Runs tests automatically on Linux and Windows with GitHub Actions
-
-## Planned Improvements
-
-- Fix verification
+- "Gone" means the scan no longer found a secret, not that it was revoked
 
