@@ -135,7 +135,7 @@ def decode_texts(path, content):
         try:
             data = json.loads(content.lstrip("\ufeff"))
         except json.JSONDecodeError:
-            pass  # scan it line by line instead
+            pass  
         else:
             if lower.endswith(".ipynb") and isinstance(data, dict):
                 for number, cell in enumerate(data.get("cells", []), start=1):
@@ -240,7 +240,52 @@ def stage_of(where, pushed):
         return 3
     path = os.path.abspath(re.split(r", (?:line|cell) \d+(?: \(.*\))?$", where)[0])
     code = git(os.path.dirname(path), "check-ignore", "-q", path).returncode
-    return 3 if code == 1 else 4  # 1 means "not ignored"
+    return 3 if code == 1 else 4
+STATE = os.path.join(os.path.expanduser("~"), ".secret-scanner")
+
+def load_key():
+    os.makedirs(STATE, exist_ok=True)
+    path = os.path.join(STATE, "key")
+    try:
+        with open(path, "xb") as file:  
+            file.write(secrets.token_bytes(32))
+    except FileExistsError:
+        pass
+    with open(path, "rb") as file:
+        return file.read()
+
+def baseline_path(folder):
+    full = os.path.normcase(os.path.abspath(folder))
+    return os.path.join(STATE, hashlib.sha256(full.encode()).hexdigest()[:16] + ".json")
+
+def save_baseline(folder):
+    with open(baseline_path(folder), "w") as file:
+        json.dump({key: trail["label"] for key, trail in trails.items()}, file)
+    print("\nScan saved for later verification.")
+
+def compare(old, new):
+    return set(old) - set(new), set(old) & set(new), set(new) - set(old)
+
+def verify(folder):
+    try:
+        with open(baseline_path(folder)) as file:
+            old = json.load(file)
+    except FileNotFoundError:
+        print("\nNo saved scan for this folder. Run with --save first.")
+        return
+    gone, still, new = compare(old, trails)
+
+    print("\n===== Fix Verification =====")
+    for key in gone:
+        print(f"GONE:  {old[key]}")
+    for key in still:
+        places = [where for _, where in trails[key]["places"]]
+        only_history = all(where.startswith("history ") for where in places)
+        note = " (removed from files, still in Git history)" if only_history else ""
+        print(f"STILL: {trails[key]['label']}{note}")
+    for key in new:
+        print(f"NEW:   {trails[key]['label']}")
+    print("Gone means not found by this scan. It does not mean the key is revoked.")
 
 def print_report(folder):
     pushed = set()
@@ -267,7 +312,7 @@ def print_report(folder):
         print(f"{risk}: {sum(1 for item in report if item[0] == rank)}")
     print(f"Total: {len(trails)} different secrets, {found} sightings")
 if __name__ == "__main__":
-    args = [a for a in sys.argv[1:] if a != "--staged"]
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
     folder = args[0] if args else "."
 
     if "--staged" in sys.argv:
@@ -278,6 +323,12 @@ if __name__ == "__main__":
             sys.exit(1)
         print("No secrets found in staged changes.")
     else:
+        if "--save" in sys.argv or "--verify" in sys.argv:
+            KEY = load_key()  
         scan_files(folder)
         scan_all_history(folder)
         print_report(folder)
+        if "--verify" in sys.argv:
+            verify(folder)
+        if "--save" in sys.argv:
+            save_baseline(folder)
