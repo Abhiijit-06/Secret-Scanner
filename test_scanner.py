@@ -120,6 +120,10 @@ class TestAuthor(unittest.TestCase):
         for record, expected in cases:
             with self.subTest(expected=expected):
                 self.assertEqual(scanner.author("chat.jsonl", json.dumps(record)), expected)
+class TestVerify(unittest.TestCase):
+    def test_gone_still_and_new(self):
+        gone, still, new = scanner.compare({"a": 1, "b": 2}, {"b": 2, "c": 3})
+        self.assertEqual((gone, still, new), ({"a"}, {"b"}, {"c"}))
 
 if __name__ == "__main__":
     unittest.main()
